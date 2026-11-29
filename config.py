@@ -23,6 +23,11 @@ LOG_FILE = DATA_DIR / "bot.log"
 # アプリ側の固定値 (キャプチャから観測)
 # ---------------------------------------------------------------------------
 
+def _e(name: str, default: str) -> str:
+    v = os.environ.get(name, "").strip()
+    return v or default
+
+
 @dataclass(frozen=True)
 class AppConfig:
     """`arb-as.mo.konami.net` にリクエストを打つための固定ヘッダ値群。
@@ -32,13 +37,14 @@ class AppConfig:
     変わったらここだけ書き換える。
     """
 
-    endpoint: str = "https://arb-as.mo.konami.net/arb/main/api/index.php"
-    app_key: str = "7c9d0aa11e19e0dc6115da571aa450b2"
-    app_version: str = "23.0.0"
+    endpoint: str = field(default_factory=lambda: _e("PSP_ENDPOINT", "https://arb-as.mo.konami.net/arb/main/api/index.php"))
+    # [build 23.0.0 | capture_psp.jsonl 2026-11-20 | 要再確認]  .env の PSP_APP_KEY / PSP_APP_VERSION で上書き
+    app_key: str = field(default_factory=lambda: _e("PSP_APP_KEY", "7c9d0aa11e19e0dc6115da571aa450b2"))
+    app_version: str = field(default_factory=lambda: _e("PSP_APP_VERSION", "23.0.0"))
     lang: str = "ja"
     # Android=2, iOS=1
     platform_id: str = "2"
-    user_agent: str = "PSA-Android-Pixel 6a-16-bluejay"
+    user_agent: str = field(default_factory=lambda: _e("PSP_USER_AGENT", "PSA-Android-Pixel 6a-16-bluejay"))
     content_type: str = "application/x-www-form-urlencoded;charset=utf-8"
     # d9-val-a は 1 固定
     d9_val_a: str = "1"
@@ -83,7 +89,6 @@ class RunnerConfig:
 
 
 RUNNER = RunnerConfig()
-APP = AppConfig()
 
 
 # ---------------------------------------------------------------------------
@@ -101,3 +106,8 @@ def load_env() -> None:
 def env(name: str, default: str | None = None) -> str | None:
     v = os.environ.get(name, default)
     return v if v is not None and v != "" else default
+
+
+# .env を読んでから AppConfig を作る (PSP_* の上書きを反映するため)
+load_env()
+APP = AppConfig()
