@@ -34,7 +34,7 @@ class AppConfig:
 
     endpoint: str = "https://arb-as.mo.konami.net/arb/main/api/index.php"
     app_key: str = "7c9d0aa11e19e0dc6115da571aa450b2"
-    app_version: str = "23.0.0"
+    app_version: str = "23.1.0"
     lang: str = "ja"
     # Android=2, iOS=1
     platform_id: str = "2"
