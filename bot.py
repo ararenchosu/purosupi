@@ -101,6 +101,7 @@ def _is_admin(interaction: discord.Interaction) -> bool:
 
 PRICE_PER_RANK = 250
 PRICE_PER_10_LAPS = 550
+MAX_LAPS = 10000
 
 
 def _price_for_laps(laps: int) -> int:
@@ -137,8 +138,14 @@ def _build_lap_takeover_modal(default_laps: int, use_energy: bool,
         async def on_submit(self, interaction: discord.Interaction) -> None:
             try:
                 n = int(self.laps.value)
-            except Exception:
+            except ValueError:
                 await interaction.response.send_message("周回数が不正", ephemeral=True)
+                return
+            if not product_label.startswith("★M"):
+                n = 1
+            if not 1 <= n <= MAX_LAPS:
+                await interaction.response.send_message(
+                    f"周回数は 1〜{MAX_LAPS} で指定してください", ephemeral=True)
                 return
             await _run_takeover(interaction, self.inheritance_id.value.strip(),
                                 self.password.value.strip(), n, use_energy,
@@ -222,14 +229,12 @@ async def _run_takeover(interaction: discord.Interaction,
     delivered = {"count": 0}
 
     async def on_event(kind: str, payload: dict[str, Any]) -> None:
-        if kind == "vroad_status" and payload.get("rem_cnt") == 0:
-            delivered["count"] += 1
+        if kind == "lap_done":
+            delivered["count"] = int(payload.get("laps_done") or delivered["count"] + 1)
             try:
                 await user.send(f"🏆 {delivered['count']}/{laps} 周完了")
             except discord.HTTPException:
                 pass
-            if delivered["count"] >= laps:
-                status.request_stop(f"目標 {laps} 周達成")
         elif kind == "session_end":
             try:
                 await user.send(
