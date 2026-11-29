@@ -68,6 +68,21 @@ class CreateProbeResult:
     error: str | None = None
 
 
+def _note_soft_error(errors: list[str], cmd: str, r: Any) -> None:
+    """raise_on_error=False で返ってきた応答のエラーを errors に記録する。
+
+    成功時は result の中身だけが返り statusCode は無いので、
+    statusCode が 200 以外のときだけ記録する。
+    """
+    if not isinstance(r, dict):
+        return
+    sc = r.get("statusCode")
+    if sc is None or str(sc) == "200":
+        return
+    msg = r.get("errorMessage") or r.get("systemMessage") or ""
+    errors.append(f"{cmd}: cd={sc} {msg!r}")
+
+
 async def create_full_account(user_agent: str | None = None,
                                device_name: str | None = None,
                                user_name: str = "プロスピA",
@@ -135,17 +150,19 @@ async def create_full_account(user_agent: str | None = None,
         ]
         for cmd, p in tut_steps:
             try:
-                await sess.call(cmd, dict(p), raise_on_error=False)
+                r = await sess.call(cmd, dict(p), raise_on_error=False)
+                _note_soft_error(errors, cmd, r)
             except PspApiError as e:
                 errors.append(f"{cmd}: cd={e.error_cd} {e.msg!r}")
 
         # 4. 引き継ぎパスワード設定
         trans_password = _secrets.token_urlsafe(12).replace("-", "a").replace("_", "b")[:16]
         try:
-            await sess.call("trans.RegistPass", {
+            r = await sess.call("trans.RegistPass", {
                 "password": trans_password,
                 "device_unique_id": device_id,
             }, raise_on_error=False)
+            _note_soft_error(errors, "trans.RegistPass", r)
         except PspApiError as e:
             errors.append(f"trans.RegistPass: {e}")
             return {"ok": False, "errors": errors,
@@ -160,6 +177,12 @@ async def create_full_account(user_agent: str | None = None,
                                     raise_on_error=False)
             if isinstance(info, dict):
                 trans_cd = info.get("trans_cd")
+                if not trans_cd:
+                    n_before = len(errors)
+                    _note_soft_error(errors, "user.GetUserInfo", info)
+                    if len(errors) == n_before:
+                        errors.append(f"user.GetUserInfo: trans_cd なし "
+                                      f"(応答キー={list(info.keys())[:8]})")
         except PspApiError as e:
             errors.append(f"user.GetUserInfo: {e}")
 
