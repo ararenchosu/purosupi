@@ -80,7 +80,9 @@ def _note_soft_error(errors: list[str], cmd: str, r: Any) -> None:
     if sc is None or str(sc) == "200":
         return
     msg = r.get("errorMessage") or r.get("systemMessage") or ""
-    errors.append(f"{cmd}: cd={sc} {msg!r}")
+    line = f"{cmd}: cd={sc} {msg!r}"
+    errors.append(line)
+    log.warning("新規発行 応答エラー %s", line)
 
 
 async def create_full_account(user_agent: str | None = None,
@@ -112,6 +114,7 @@ async def create_full_account(user_agent: str | None = None,
     signup = await login_signup(d9_val=d9_val, device_unique_id=device_id,
                                  user_agent=user_agent, device_name=device_name)
     if not signup.ok:
+        log.warning("新規発行 失敗 Signup: %s", signup.error)
         return {"ok": False, "errors": [f"Signup: {signup.error}"]}
     login_id = signup.login_id
     token = signup.token
@@ -128,6 +131,7 @@ async def create_full_account(user_agent: str | None = None,
                 "login_id": login_id, "token": token, "device_unique_id": device_id,
             })
         except PspApiError as e:
+            log.warning("新規発行 失敗 Authorize: %s", e)
             return {"ok": False, "errors": [f"Authorize: {e}"],
                     "login_id": login_id, "token": token}
         sess.session_key = r.get("session_key", "null")
@@ -186,6 +190,8 @@ async def create_full_account(user_agent: str | None = None,
         except PspApiError as e:
             errors.append(f"user.GetUserInfo: {e}")
 
+    if not trans_cd:
+        log.warning("新規発行 失敗 (trans_cd なし) errors=%s", errors)
     return {
         "ok": bool(trans_cd),
         "login_id": login_id,
